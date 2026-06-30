@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Eylen's Shift Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=JetBrains+Mono:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#111114;--surface:#1A1A20;--surface2:#22222A;--border:#2E2E38;
+  --amber:#F4A340;--teal:#3ECFB8;--coral:#E8636B;--muted:#7A7A88;
+  --cream:#F0EDE6;--cream2:#C4C1B8;
+  --c-tentative:#92D050;--c-mezzanine:#948A54;--c-queenst:#DA9694;
+  --c-riverlevel:#538DD5;--c-restaurant:#00CC99;--c-offsite:#7030A0;
+  --radius:8px;
+}
+html,body{height:100%;background:var(--bg);color:var(--cream);font-family:'Inter',sans-serif;-webkit-font-smoothing:antialiased}
+button,input{font-family:inherit}
+a{color:inherit}
+
+/* ── Layout ── */
+.layout{display:flex;height:100vh;overflow:hidden}
+
+/* ── Sidebar ── */
+.sidebar{width:220px;flex-shrink:0;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto;padding:24px 16px 24px}
+.logo-eyebrow{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.18em;color:var(--amber);text-transform:uppercase;margin-bottom:6px}
+.logo-name{font-family:'Big Shoulders Display',sans-serif;font-weight:900;font-size:32px;text-transform:uppercase;line-height:.95;margin-bottom:20px}
+.logo-name span{color:var(--amber)}
+
+.sidebar-section{margin-bottom:20px}
+.sidebar-label{font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
+
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat-card{background:var(--surface2);border-radius:var(--radius);padding:10px 10px;border:1px solid var(--border)}
+.stat-val{font-family:'Big Shoulders Display',sans-serif;font-weight:900;font-size:26px;line-height:1;margin-bottom:2px}
+.stat-lbl{font-size:10.5px;color:var(--cream2)}
+.stat-card.amber .stat-val{color:var(--amber)}
+.stat-card.teal .stat-val{color:var(--teal)}
+
+.upload-btn{width:100%;background:var(--amber);color:#1a1408;border:none;border-radius:var(--radius);padding:11px 12px;font-weight:700;font-size:13px;cursor:pointer;margin-bottom:8px;transition:opacity .15s}
+.upload-btn:hover{opacity:.88}
+.upload-btn:active{transform:scale(.97)}
+.upload-hint{font-size:11px;color:var(--muted);text-align:center}
+
+/* Legend */
+.legend-list{display:flex;flex-direction:column;gap:6px}
+.legend-item{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--cream2)}
+.legend-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+
+.sidebar-footer{margin-top:auto;padding-top:16px;border-top:1px solid var(--border)}
+.clear-btn{background:none;border:none;color:var(--muted);font-size:11.5px;text-decoration:underline;cursor:pointer;padding:4px 0}
+.clear-btn:hover{color:var(--cream2)}
+
+/* ── Main ── */
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+
+.topbar{padding:18px 24px 0;display:flex;align-items:center;gap:14px;flex-shrink:0}
+.nav-btn{background:var(--surface2);border:1px solid var(--border);color:var(--cream);width:34px;height:34px;border-radius:50%;font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:border-color .15s}
+.nav-btn:hover{border-color:var(--amber)}
+.month-title{font-family:'Big Shoulders Display',sans-serif;font-weight:900;font-size:36px;text-transform:uppercase;letter-spacing:.01em;flex:1}
+.today-btn{background:none;border:1px solid var(--border);color:var(--cream2);font-size:12px;font-weight:600;padding:6px 14px;border-radius:20px;cursor:pointer;transition:border-color .15s}
+.today-btn:hover{border-color:var(--amber);color:var(--amber)}
+
+/* ── Calendar ── */
+.cal-wrap{flex:1;overflow-y:auto;padding:14px 24px 24px}
+.cal-dow{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-bottom:5px}
+.cal-dow span{text-align:center;font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;padding:4px 0}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+
+/* Day cell */
+.day-cell{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);min-height:90px;padding:7px 7px 6px;display:flex;flex-direction:column;gap:4px;cursor:default;transition:border-color .15s,background .15s;position:relative}
+.day-cell.outside{opacity:.3}
+.day-cell.today{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber)}
+.day-cell.drag-over{border-color:var(--teal);background:#1a2a28;box-shadow:0 0 0 2px var(--teal)}
+.day-cell.drag-over .drop-hint{opacity:1}
+
+.day-num{font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;color:var(--cream2);line-height:1}
+.day-cell.today .day-num{color:var(--amber)}
+
+.drop-hint{position:absolute;inset:0;border-radius:var(--radius);display:flex;align-items:center;justify-content:center;font-size:18px;color:var(--teal);opacity:0;pointer-events:none;transition:opacity .15s;background:rgba(62,207,184,.07)}
+
+/* Shift card */
+.shift-card{border-radius:5px;padding:5px 7px 5px 10px;font-size:11px;line-height:1.25;cursor:grab;position:relative;border-left:3px solid transparent;background:var(--surface2);transition:transform .15s,box-shadow .15s;user-select:none}
+.shift-card:active{cursor:grabbing}
+.shift-card.dragging{opacity:.4;transform:scale(.97)}
+.shift-card:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(0,0,0,.4)}
+.shift-card .sc-label{font-weight:700;font-size:10px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px}
+.shift-card .sc-time{font-family:'JetBrains Mono',monospace;font-weight:600;color:var(--cream)}
+.shift-card .sc-place{color:var(--cream2);font-size:10.5px;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shift-card .sc-hours{position:absolute;top:5px;right:6px;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted)}
+
+.shift-card.type-shift{}
+.shift-card.type-availability{border-left-color:var(--teal);opacity:.75}
+.shift-card.type-availability .sc-label{color:var(--teal)}
+.shift-card.type-unavailable{border-left-color:var(--coral);opacity:.7}
+.shift-card.type-unavailable .sc-label{color:var(--coral)}
+.shift-card.type-dayoff{border-left-color:var(--muted);opacity:.6}
+.shift-card.type-dayoff .sc-label{color:var(--muted)}
+
+.shift-card.loc-tentative{border-left-color:var(--c-tentative)}
+.shift-card.loc-mezzanine{border-left-color:var(--c-mezzanine)}
+.shift-card.loc-queenst{border-left-color:var(--c-queenst)}
+.shift-card.loc-riverlevel{border-left-color:var(--c-riverlevel)}
+.shift-card.loc-restaurant{border-left-color:var(--c-restaurant)}
+.shift-card.loc-offsite{border-left-color:var(--c-offsite)}
+
+.shift-card .sc-label.loc-tentative{color:var(--c-tentative)}
+.shift-card .sc-label.loc-mezzanine{color:var(--c-mezzanine)}
+.shift-card .sc-label.loc-queenst{color:var(--c-queenst)}
+.shift-card .sc-label.loc-riverlevel{color:var(--c-riverlevel)}
+.shift-card .sc-label.loc-restaurant{color:var(--c-restaurant)}
+.shift-card .sc-label.loc-offsite{color:var(--c-offsite)}
+
+/* ── Edit modal ── */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:100;display:flex;align-items:center;justify-content:center;animation:fadein .15s ease}
+.modal-overlay[hidden]{display:none}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+.modal{background:var(--surface);border:1px solid var(--border);border-radius:12px;width:340px;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.modal-title{font-family:'Big Shoulders Display',sans-serif;font-weight:900;font-size:22px;text-transform:uppercase;margin-bottom:4px}
+.modal-date{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--muted);margin-bottom:20px}
+.field{margin-bottom:14px}
+.field label{display:block;font-size:11.5px;font-weight:600;color:var(--cream2);margin-bottom:5px;text-transform:uppercase;letter-spacing:.06em}
+.field input,.field select{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:9px 10px;color:var(--cream);font-size:13px;font-family:inherit}
+.field input:focus,.field select:focus{outline:2px solid var(--amber);outline-offset:1px}
+.field select option{background:var(--surface2)}
+.modal-actions{display:flex;gap:10px;margin-top:20px}
+.btn-primary{flex:1;background:var(--amber);color:#1a1408;border:none;border-radius:7px;padding:11px;font-weight:700;font-size:13px;cursor:pointer}
+.btn-ghost{background:none;border:1px solid var(--border);color:var(--cream2);border-radius:7px;padding:11px 16px;font-size:13px;cursor:pointer}
+.btn-ghost:hover{border-color:var(--cream2)}
+.btn-danger{background:none;border:1px solid var(--coral);color:var(--coral);border-radius:7px;padding:11px 16px;font-size:13px;cursor:pointer}
+.btn-danger:hover{background:var(--coral);color:#fff}
+
+/* ── Toast ── */
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--surface2);border:1px solid var(--border);color:var(--cream);padding:11px 20px;border-radius:8px;font-size:13px;box-shadow:0 4px 18px rgba(0,0,0,.4);z-index:200;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.show{opacity:1}
+.toast.err{border-color:var(--coral);color:var(--coral)}
+
+/* ── Status strip ── */
+.status-strip{padding:6px 24px;font-size:12px;color:var(--muted);border-top:1px solid var(--border);flex-shrink:0;display:flex;align-items:center;gap:8px;min-height:32px}
+.status-spinner{width:11px;height:11px;border:2px solid rgba(240,237,230,.15);border-top-color:var(--amber);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.status-spinner,.shift-card{animation:none;transition:none}}
+</style>
+</head>
+<body>
+<div class="layout">
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <p class="logo-eyebrow">Customs House</p>
+    <h1 class="logo-name">Eylen's<br><span>Shifts</span></h1>
+
+    <div class="sidebar-section">
+      <p class="sidebar-label">This month</p>
+      <div class="stat-grid">
+        <div class="stat-card amber"><div class="stat-val" id="statShifts">—</div><div class="stat-lbl">shifts</div></div>
+        <div class="stat-card teal"><div class="stat-val" id="statHours">—</div><div class="stat-lbl">hours</div></div>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <input type="file" id="xlsxInput" accept=".xlsx" hidden/>
+      <button class="upload-btn" id="uploadBtn">+ Upload roster .xlsx</button>
+      <p class="upload-hint" id="uploadHint">Excel reads locally — no internet needed</p>
+    </div>
+
+    <div class="sidebar-section">
+      <p class="sidebar-label">Location legend</p>
+      <div class="legend-list">
+        <div class="legend-item"><span class="legend-dot" style="background:var(--c-tentative)"></span>Tentative</div>
+        <div class="legend-item"><span class="legend-dot" style="background:var(--c-mezzanine)"></span>Mezzanine</div>
+        <div class="legend-item"><span class="legend-dot" style="background:var(--c-queenst)"></span>Queen St</div>
+        <div class="legend-item"><span class="legend-dot" style="background:var(--c-riverlevel)"></span>River Level</div>
+        <div class="legend-item"><span class="legend-dot" style="background:var(--c-restaurant)"></span>Restaurant</div>
+        <div class="legend-item"><span class="legend-dot" style="background:var(--c-offsite)"></span>Offsite Catering</div>
+        <div class="legend-item"><span class="legend-dot" style="background:var(--teal)"></span>Availability window</div>
+        <div class="legend-item"><span class="legend-dot" style="background:var(--coral)"></span>Not available</div>
+      </div>
+    </div>
+
+    <div class="sidebar-footer">
+      <button class="clear-btn" id="clearBtn">Clear all saved data</button>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="main">
+    <div class="topbar">
+      <button class="nav-btn" id="prevMonth">&#8249;</button>
+      <div class="month-title" id="monthTitle">—</div>
+      <button class="today-btn" id="todayBtn">Today</button>
+      <button class="nav-btn" id="nextMonth">&#8250;</button>
+    </div>
+
+    <div class="cal-wrap">
+      <div class="cal-dow" id="calDow"></div>
+      <div class="cal-grid" id="calGrid"></div>
+    </div>
+
+    <div class="status-strip" id="statusStrip"></div>
+  </main>
+</div>
+
+<!-- Edit modal -->
+<div class="modal-overlay" id="modalOverlay" hidden>
+  <div class="modal">
+    <p class="modal-title" id="modalTitle">Edit shift</p>
+    <p class="modal-date" id="modalDate"></p>
+    <div class="field">
+      <label>Type</label>
+      <select id="editType">
+        <option value="shift">Confirmed shift</option>
+        <option value="availability">Availability window</option>
+        <option value="unavailable">Not available (classes)</option>
+        <option value="dayoff">Day off (RDO)</option>
+      </select>
+    </div>
+    <div id="shiftFields">
+      <div class="field">
+        <label>Start time (e.g. 3:00 PM)</label>
+        <input id="editTime" type="text" placeholder="e.g. 4:30 PM"/>
+      </div>
+      <div class="field">
+        <label>Location / notes</label>
+        <input id="editPlace" type="text" placeholder="e.g. Long Room · Queen St"/>
+      </div>
+      <div class="field">
+        <label>Location color</label>
+        <select id="editColor">
+          <option value="">— none —</option>
+          <option value="tentative">Tentative (green)</option>
+          <option value="mezzanine">Mezzanine (olive)</option>
+          <option value="queenst">Queen St (pink)</option>
+          <option value="riverlevel">River Level (blue)</option>
+          <option value="restaurant">Restaurant (teal)</option>
+          <option value="offsite">Offsite Catering (purple)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Hours</label>
+        <input id="editHours" type="number" min="0" max="24" step="0.5" placeholder="e.g. 6"/>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-danger" id="deleteShiftBtn">Delete</button>
+      <button class="btn-ghost" id="cancelModal">Cancel</button>
+      <button class="btn-primary" id="saveModal">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ─── Constants ───────────────────────────────────────────────
+const DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const DAY_FULL = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+const LOCATION_MAP = {LR:"Long Room",RR:"River Room",SET:"Set up",BAR:"Bar",DOME:"Dome",CH:"Customs House",SJ:"SJ",DIL:"DIL",UQBC:"UQBC"};
+const AREA_MAP = {tentative:"Tentative",mezzanine:"Mezzanine",queenst:"Queen St",riverlevel:"River Level",restaurant:"Restaurant",offsite:"Offsite Catering"};
+const LEGEND_COLORS = {tentative:"92D050",mezzanine:"948A54",queenst:"DA9694",riverlevel:"538DD5",restaurant:"00CC99",offsite:"7030A0"};
+const LOC_CODES = {LR:"queenst",RR:"riverlevel",BAR:"restaurant",SET:"mezzanine",DOME:"mezzanine",CH:"queenst",SJ:"queenst",DIL:"queenst",UQBC:"offsite"};
+
+// ─── Seed data from uploaded Excel ──────────────────────────
+const SEED = {
+  "2025-03-01": {type:"availability",label:"Available",time:"7:00 AM – 11:00 PM"},
+  "2025-03-02": {type:"availability",label:"Available",time:"7:00 AM – 11:00 PM"},
+  "2025-03-03": {type:"availability",label:"Available",time:"7:00 AM – 11:00 PM"},
+  "2025-03-04": {type:"shift",label:"Shift",time:"4:30 PM",place:"UQBC · Offsite Catering",placeCode:"UQBC",hours:4,color:"offsite"},
+  "2025-03-05": {type:"availability",label:"Available",time:"Before 4:30 PM or after 8:30 PM"},
+  "2025-03-06": {type:"availability",label:"Available",time:"Before 4:30 PM or after 8:30 PM"},
+  "2025-03-07": {type:"shift",label:"Shift",time:"11:15 AM",place:"Long Room · Queen St",placeCode:"LR",hours:6,color:"queenst"}
+};
+
+// ─── State ───────────────────────────────────────────────────
+let shifts = {};         // { "YYYY-MM-DD": statusObj }
+let calYear, calMonth;   // 0-indexed month
+let dragDate = null;
+let editDate = null;
+let clearArmed = false;
+
+// ─── Storage ─────────────────────────────────────────────────
+async function loadShifts() {
+  try {
+    const r = await window.storage.get("shifts:v2", false);
+    return r && r.value ? JSON.parse(r.value) : null;
+  } catch { return null; }
+}
+async function saveShifts() {
+  try { await window.storage.set("shifts:v2", JSON.stringify(shifts), false); } catch {}
+}
+async function clearShifts() {
+  try { await window.storage.delete("shifts:v2", false); } catch {}
+}
+
+// ─── Date utils ──────────────────────────────────────────────
+function pad(n){ return String(n).padStart(2,"0"); }
+function todayISO(){ const d=new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
+function isoToDisplay(iso){ const d=new Date(iso+"T00:00:00"); return d.toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long",year:"numeric"}); }
+function addDays(iso,n){ const d=new Date(iso+"T00:00:00"); d.setDate(d.getDate()+n); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
+function excelSerial(n){ const d=new Date(Math.round((n-25569)*86400000)); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())}`; }
+
+function buildMonthGrid(year,month){
+  const first = new Date(year,month,1);
+  const startOffset = (first.getDay()+6)%7; // Mon=0
+  const cells=[];
+  for(let i=0;i<42;i++){
+    const d=new Date(year,month,1-startOffset+i);
+    cells.push({iso:`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`,inMonth:d.getMonth()===month});
+  }
+  while(cells.length>35 && cells.slice(-7).every(c=>!c.inMonth)) cells.splice(-7,7);
+  return cells;
+}
+
+// ─── Classification ──────────────────────────────────────────
+function formatTime(s){ s=String(parseInt(s,10)).padStart(4,"0"); const h=parseInt(s.slice(0,-2)),m=s.slice(-2),p=h>=12?"PM":"AM",h12=h%12||12; return `${h12}:${m} ${p}`; }
+
+function classifyRaw(raw,fillKey,hours){
+  raw=(raw||"").trim(); fillKey=(fillKey||"none").toLowerCase();
+  if(fillKey==="black"||!raw||raw.toUpperCase()==="N/A") return {type:"unavailable",label:"Not available",note:"Classes"};
+  if(raw.toUpperCase()==="RDO") return {type:"dayoff",label:"Day off",note:"RDO"};
+  if(AREA_MAP[fillKey]){
+    const tm=raw.match(/(\d{3,4})/),cm=raw.match(/[A-Za-z]+/);
+    const time=tm?formatTime(tm[1]):null;
+    const pc=cm?cm[0].toUpperCase():null;
+    const place=pc?(LOCATION_MAP[pc]||pc):null;
+    const area=AREA_MAP[fillKey];
+    const combined=place&&place.toUpperCase()!==area.toUpperCase()?`${place} · ${area}`:area;
+    return {type:"shift",label:"Shift",time,place:combined,placeCode:pc,hours:typeof hours==="number"?hours:null,color:fillKey};
+  }
+  const am=raw.match(/A\s?(\d{3,4})/i),bm=raw.match(/B\s?(\d{3,4})/i);
+  if(am&&bm&&/^[AB\s\d]+$/i.test(raw)){
+    const av=parseInt(am[1]),bv=parseInt(bm[1]),at=formatTime(am[1]),bt=formatTime(bm[1]);
+    return {type:"availability",label:"Available",time:av<bv?`${at} – ${bt}`:`Before ${bt} or after ${at}`};
+  }
+  return {type:"unknown",label:"Check roster",note:raw};
+}
+
+// ─── Rendering ───────────────────────────────────────────────
+function shiftCardHTML(status, iso){
+  if(!status||status.type==="none") return "";
+  const loc=status.color||"";
+  const typeClass=`type-${status.type}`;
+  const locClass=loc?`loc-${loc}`:"";
+  const labelColorClass=loc?`loc-${loc}`:"";
+  let inner="";
+  if(status.type==="shift"){
+    inner=`<div class="sc-label ${labelColorClass}">${status.label}</div>`+
+          (status.time?`<div class="sc-time">${status.time}</div>`:``) +
+          (status.place?`<div class="sc-place">${status.place}</div>`:``)+
+          (status.hours?`<div class="sc-hours">${status.hours}h</div>`:"");
+  } else if(status.type==="availability"){
+    inner=`<div class="sc-label">Available</div>`+
+          (status.time?`<div class="sc-time" style="font-size:10px;color:var(--teal)">${status.time}</div>`:"");
+  } else if(status.type==="unavailable"){
+    inner=`<div class="sc-label">Not available</div><div class="sc-place">Classes</div>`;
+  } else if(status.type==="dayoff"){
+    inner=`<div class="sc-label">RDO</div>`;
+  } else {
+    inner=`<div class="sc-label">?</div><div class="sc-place">${status.note||""}</div>`;
+  }
+  return `<div class="shift-card ${typeClass} ${locClass}" draggable="true" data-date="${iso}">${inner}</div>`;
+}
+
+function renderCalendar(){
+  const today=todayISO();
+  const cells=buildMonthGrid(calYear,calMonth);
+  const monthName=new Date(calYear,calMonth,1).toLocaleDateString("en-AU",{month:"long",year:"numeric"});
+  document.getElementById("monthTitle").textContent=monthName;
+
+  const dow=document.getElementById("calDow");
+  dow.innerHTML=DAYS.map(d=>`<span>${d}</span>`).join("");
+
+  const grid=document.getElementById("calGrid");
+  grid.innerHTML=cells.map(({iso,inMonth},i)=>{
+    const status=shifts[iso];
+    const dayNum=parseInt(iso.slice(8),10);
+    const isToday=iso===today;
+    return `<div class="day-cell${!inMonth?" outside":""}${isToday?" today":""}" data-date="${iso}">
+      <div class="drop-hint">+</div>
+      <div class="day-num">${dayNum}</div>
+      ${shiftCardHTML(status,iso)}
+    </div>`;
+  }).join("");
+
+  wireDragDrop();
+  wireCardClicks();
+  updateStats();
+}
+
+function updateStats(){
+  const cells=buildMonthGrid(calYear,calMonth);
+  let shiftCount=0,totalHours=0;
+  cells.forEach(({iso,inMonth})=>{
+    if(!inMonth) return;
+    const s=shifts[iso];
+    if(s&&s.type==="shift"){ shiftCount++; if(s.hours) totalHours+=s.hours; }
+  });
+  document.getElementById("statShifts").textContent=shiftCount||"0";
+  document.getElementById("statHours").textContent=totalHours||"0";
+}
+
+// ─── Drag & drop ─────────────────────────────────────────────
+function wireDragDrop(){
+  document.querySelectorAll(".shift-card[draggable]").forEach(card=>{
+    card.addEventListener("dragstart",e=>{
+      dragDate=card.dataset.date;
+      setTimeout(()=>card.classList.add("dragging"),0);
+      e.dataTransfer.effectAllowed="move";
+    });
+    card.addEventListener("dragend",()=>{ card.classList.remove("dragging"); dragDate=null; });
+  });
+
+  document.querySelectorAll(".day-cell").forEach(cell=>{
+    cell.addEventListener("dragover",e=>{ e.preventDefault(); cell.classList.add("drag-over"); e.dataTransfer.dropEffect="move"; });
+    cell.addEventListener("dragleave",()=>cell.classList.remove("drag-over"));
+    cell.addEventListener("drop",e=>{
+      e.preventDefault();
+      cell.classList.remove("drag-over");
+      const toDate=cell.dataset.date;
+      if(!dragDate||dragDate===toDate||cell.classList.contains("outside")) return;
+      const moving=shifts[dragDate];
+      if(!moving) return;
+      if(shifts[toDate]){ showToast("That day already has a shift — edit or delete it first","err"); return; }
+      shifts[toDate]=moving;
+      delete shifts[dragDate];
+      saveShifts();
+      renderCalendar();
+      showToast(`Moved to ${isoToDisplay(toDate)}`);
+    });
+  });
+}
+
+// ─── Card click → edit modal ─────────────────────────────────
+function wireCardClicks(){
+  document.querySelectorAll(".shift-card").forEach(card=>{
+    card.addEventListener("click",e=>{ e.stopPropagation(); openModal(card.dataset.date); });
+  });
+  // Click empty cell area to add
+  document.querySelectorAll(".day-cell:not(.outside)").forEach(cell=>{
+    cell.addEventListener("click",()=>{
+      if(!shifts[cell.dataset.date]) openModal(cell.dataset.date,true);
+    });
+  });
+}
+
+function openModal(iso, isNew=false){
+  editDate=iso;
+  const s=shifts[iso];
+  document.getElementById("modalTitle").textContent=isNew?"Add shift":"Edit shift";
+  document.getElementById("modalDate").textContent=isoToDisplay(iso);
+  document.getElementById("editType").value=s?.type||"shift";
+  document.getElementById("editTime").value=s?.time||"";
+  document.getElementById("editPlace").value=s?.place||"";
+  document.getElementById("editColor").value=s?.color||"";
+  document.getElementById("editHours").value=s?.hours!=null?s.hours:"";
+  document.getElementById("deleteShiftBtn").style.display=isNew?"none":"";
+  toggleShiftFields();
+  document.getElementById("modalOverlay").hidden=false;
+}
+
+function toggleShiftFields(){
+  const t=document.getElementById("editType").value;
+  document.getElementById("shiftFields").style.display=(t==="shift"||t==="availability")?"":"none";
+  document.querySelector("#shiftFields .field:nth-child(2)").style.display=t==="shift"?"":"none";
+  document.querySelector("#shiftFields .field:nth-child(3)").style.display=t==="shift"?"":"none";
+  document.querySelector("#shiftFields .field:nth-child(4)").style.display=t==="shift"?"":"none";
+}
+
+function closeModal(){ document.getElementById("modalOverlay").hidden=true; editDate=null; }
+
+function saveModal(){
+  if(!editDate) return;
+  const type=document.getElementById("editType").value;
+  const time=document.getElementById("editTime").value.trim();
+  const place=document.getElementById("editPlace").value.trim();
+  const color=document.getElementById("editColor").value;
+  const hoursRaw=document.getElementById("editHours").value;
+  const hours=hoursRaw?parseFloat(hoursRaw):null;
+  let status;
+  if(type==="shift") status={type:"shift",label:"Shift",time:time||null,place:place||null,color:color||null,hours:hours||null};
+  else if(type==="availability") status={type:"availability",label:"Available",time:time||null};
+  else if(type==="unavailable") status={type:"unavailable",label:"Not available",note:"Classes"};
+  else status={type:"dayoff",label:"Day off",note:"RDO"};
+  shifts[editDate]=status;
+  saveShifts(); renderCalendar(); closeModal();
+  showToast("Saved");
+}
+
+function deleteShift(){
+  if(!editDate) return;
+  delete shifts[editDate];
+  saveShifts(); renderCalendar(); closeModal();
+  showToast("Deleted");
+}
+
+// ─── Toast ───────────────────────────────────────────────────
+let toastTimer;
+function showToast(msg,type="ok"){
+  const t=document.getElementById("toast");
+  t.textContent=msg; t.className="toast show"+(type==="err"?" err":"");
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.className="toast",3000);
+}
+
+// ─── Status strip ────────────────────────────────────────────
+function setStatus(msg,loading=false){
+  const s=document.getElementById("statusStrip");
+  s.innerHTML=(loading?`<span class="status-spinner"></span> `:``)+(msg?`<span>${msg}</span>`:"");
+}
+
+// ─── Excel parser ────────────────────────────────────────────
+function colorDist(a,b){ const hr=h=>({r:parseInt(h,16),g:parseInt(h.slice(2),16),b:parseInt(h.slice(4),16)}); const A=hr(a),B=hr(b); return Math.sqrt((A.r-B.r)**2+(A.g-B.g)**2+(A.b-B.b)**2); }
+
+function resolveFill(fillInfo){
+  if(!fillInfo||fillInfo.type!=="solid"||!fillInfo.hex) return "none";
+  const hex=fillInfo.hex.toUpperCase();
+  const r=parseInt(hex.slice(0,2),16),g=parseInt(hex.slice(2,4),16),b=parseInt(hex.slice(4,6),16);
+  if(r>245&&g>245&&b>245) return "none";
+  if(colorDist(hex,"000000")<80) return "black";
+  let best="none",bestD=Infinity;
+  for(const[k,v] of Object.entries(LEGEND_COLORS)){ const d=colorDist(hex,v); if(d<bestD){bestD=d;best=k;} }
+  return best;
+}
+
+function byTag(el,name){ return Array.from(el.getElementsByTagNameNS?el.getElementsByTagNameNS("*",name):el.getElementsByTagName(name)); }
+
+function parseSharedStrings(xml){ if(!xml)return[]; const doc=new DOMParser().parseFromString(xml,"application/xml"); return byTag(doc,"si").map(si=>byTag(si,"t").map(t=>t.textContent).join("")); }
+
+function parseStyles(xml){
+  const doc=new DOMParser().parseFromString(xml,"application/xml");
+  const fillsEl=byTag(doc,"fills")[0];
+  const fills=(fillsEl?byTag(fillsEl,"fill"):[]).map(f=>{
+    const pf=byTag(f,"patternFill")[0]; if(!pf)return{type:"none"};
+    if((pf.getAttribute("patternType")||"none")!=="solid")return{type:"none"};
+    const fg=byTag(pf,"fgColor")[0]; if(!fg)return{type:"solid",hex:null};
+    const rgb=fg.getAttribute("rgb"); if(!rgb)return{type:"solid",hex:null};
+    if(rgb.slice(0,2).toUpperCase()==="00")return{type:"none"};
+    return{type:"solid",hex:rgb.slice(-6)};
+  });
+  const xfsEl=byTag(doc,"cellXfs")[0];
+  const cellXfsFillId=(xfsEl?byTag(xfsEl,"xf"):[]).map(x=>parseInt(x.getAttribute("fillId")||"0",10));
+  return{fills,cellXfsFillId};
+}
+
+function parseSheet(xml,ss,styles){
+  const doc=new DOMParser().parseFromString(xml,"application/xml");
+  const cells={};
+  byTag(doc,"c").forEach(c=>{
+    const ref=c.getAttribute("r"); if(!ref)return;
+    const t=c.getAttribute("t"),si=parseInt(c.getAttribute("s")||"0",10);
+    const vn=byTag(c,"v")[0]; let val=null;
+    if(t==="s"&&vn) val=ss[parseInt(vn.textContent,10)]??"";
+    else if(t==="inlineStr"){ const is=byTag(c,"is")[0]; val=is?byTag(is,"t").map(t=>t.textContent).join(""):"";}
+    else if(vn){ const n=parseFloat(vn.textContent); val=isNaN(n)?vn.textContent:n; }
+    const fid=styles.cellXfsFillId[si]??0;
+    cells[ref]={value:val,fillKey:resolveFill(styles.fills[fid]||{type:"none"})};
+  });
+  return cells;
+}
+
+function nextCol(col){ let n=0; for(let i=0;i<col.length;i++)n=n*26+(col.charCodeAt(i)-64); n++; let s=""; while(n>0){const r=(n-1)%26;s=String.fromCharCode(65+r)+s;n=Math.floor((n-1)/26);}return s; }
+function getCell(cells,ref){ return cells[ref]||{value:null,fillKey:"none"}; }
+
+async function parseRosterXlsx(buf){
+  const zip=await JSZip.loadAsync(buf);
+  const ss=parseSharedStrings(await zip.file("xl/sharedStrings.xml")?.async("text"));
+  const styles=parseStyles(await zip.file("xl/styles.xml").async("text"));
+  const sheetXml=await zip.file("xl/worksheets/sheet1.xml").async("text");
+  const cells=parseSheet(sheetXml,ss,styles);
+  const DAY_ORDER_ROSTER=["Saturday","Sunday","Monday","Tuesday","Wednesday","Thursday","Friday"];
+  const daysUpper=DAY_ORDER_ROSTER.map(d=>d.toUpperCase());
+  const rowsSeen={};
+  Object.keys(cells).forEach(ref=>{ const m=ref.match(/^([A-Z]+)(\d+)$/); if(!m)return; const row=parseInt(m[2]); (rowsSeen[row]=rowsSeen[row]||[]).push({col:m[1],ref}); });
+  let headerRow=null,eylenRow=null;
+  for(const row of Object.keys(rowsSeen).map(Number).sort((a,b)=>a-b)){
+    if(!headerRow&&rowsSeen[row].some(({ref})=>{const v=cells[ref].value;return typeof v==="string"&&daysUpper.includes(v.trim().toUpperCase());})) headerRow=row;
+    if(!eylenRow&&rowsSeen[row].some(({ref})=>{const v=cells[ref].value;return typeof v==="string"&&v.trim().toUpperCase()==="EYLEN";})) eylenRow=row;
+    if(headerRow&&eylenRow)break;
+  }
+  if(!headerRow)throw new Error("Could not find day names in this file");
+  if(!eylenRow)throw new Error("Could not find EYLEN row in this file");
+  const dayCols={};
+  rowsSeen[headerRow].forEach(({col,ref})=>{const v=cells[ref].value;if(typeof v==="string"&&daysUpper.includes(v.trim().toUpperCase()))dayCols[v.trim().toUpperCase()]=col;});
+  const dateRow=headerRow+1;
+  const result={};
+  DAY_ORDER_ROSTER.forEach(day=>{
+    const col=dayCols[day.toUpperCase()]; if(!col)return;
+    const dateCell=getCell(cells,`${col}${dateRow}`);
+    const shiftCell=getCell(cells,`${col}${eylenRow}`);
+    const hourCell=getCell(cells,`${nextCol(col)}${eylenRow}`);
+    const raw=typeof shiftCell.value==="string"?shiftCell.value.trim():(shiftCell.value!=null?String(shiftCell.value):"");
+    const date=typeof dateCell.value==="number"?excelSerial(dateCell.value):null;
+    const hours=typeof hourCell.value==="number"?hourCell.value:null;
+    if(date) result[date]=classifyRaw(raw,shiftCell.fillKey,hours);
+  });
+  return result;
+}
+
+// ─── Event wiring ────────────────────────────────────────────
+document.getElementById("uploadBtn").addEventListener("click",()=>document.getElementById("xlsxInput").click());
+
+document.getElementById("xlsxInput").addEventListener("change",async e=>{
+  const file=e.target.files[0]; if(!file)return;
+  setStatus(`Reading ${file.name}…`,true);
+  document.getElementById("uploadHint").textContent="Reading…";
+  try{
+    const buf=await file.arrayBuffer();
+    const parsed=await parseRosterXlsx(buf);
+    const n=Object.keys(parsed).length;
+    Object.assign(shifts,parsed);
+    await saveShifts();
+    renderCalendar();
+    setStatus(`Loaded ${n} days from ${file.name}`);
+    showToast(`${n} days loaded from Excel`);
+    document.getElementById("uploadHint").textContent="Excel reads locally — no internet needed";
+    // Navigate to the month of the first date
+    const firstDate=Object.keys(parsed).sort()[0];
+    if(firstDate){ const d=new Date(firstDate+"T00:00:00"); calYear=d.getFullYear();calMonth=d.getMonth();renderCalendar(); }
+  }catch(err){
+    console.error(err);
+    setStatus("Error: "+err.message);
+    showToast("Could not read that file: "+err.message,"err");
+    document.getElementById("uploadHint").textContent="Excel reads locally — no internet needed";
+  }
+  e.target.value="";
+});
+
+document.getElementById("prevMonth").addEventListener("click",()=>{ if(calMonth===0){calMonth=11;calYear--;}else calMonth--; renderCalendar(); });
+document.getElementById("nextMonth").addEventListener("click",()=>{ if(calMonth===11){calMonth=0;calYear++;}else calMonth++; renderCalendar(); });
+document.getElementById("todayBtn").addEventListener("click",()=>{ const d=new Date(); calYear=d.getFullYear();calMonth=d.getMonth();renderCalendar(); });
+
+document.getElementById("editType").addEventListener("change",toggleShiftFields);
+document.getElementById("cancelModal").addEventListener("click",closeModal);
+document.getElementById("saveModal").addEventListener("click",saveModal);
+document.getElementById("deleteShiftBtn").addEventListener("click",deleteShift);
+document.getElementById("modalOverlay").addEventListener("click",e=>{ if(e.target===e.currentTarget)closeModal(); });
+
+let clearT;
+document.getElementById("clearBtn").addEventListener("click",async ()=>{
+  const btn=document.getElementById("clearBtn");
+  if(!clearArmed){ clearArmed=true;btn.textContent="Tap again to confirm clear";clearT=setTimeout(()=>{clearArmed=false;btn.textContent="Clear all saved data";},4000);return;}
+  clearTimeout(clearT);clearArmed=false;btn.textContent="Clear all saved data";
+  shifts={};await clearShifts();renderCalendar();showToast("All data cleared");
+});
+
+// ─── Init ────────────────────────────────────────────────────
+(async()=>{
+  const d=new Date(); calYear=d.getFullYear();calMonth=d.getMonth();
+  const stored=await loadShifts();
+  shifts=stored?stored:{...SEED};
+  renderCalendar();
+  setStatus("Ready — upload a .xlsx to add more weeks, or click any day to edit");
+})();
+</script>
+</body>
+</html>
